@@ -13,6 +13,14 @@ const quoted = (id = '900', body = 'Quoted words') => `<div role="link" data-tes
 const article = ({ id = '101', body = 'A useful post.', media = photo(), quote = '', time = true, tab = '0', extra = '', domId = `post-${id}` } = {}) => `<article data-testid="tweet" tabindex="${tab}" id="${domId}" ${extra}>${header(id, 'alice', time)}<div data-testid="tweetText" data-own-text="true">${body}</div>${media}${quote}<div role="group" aria-label="1 reply, 2 likes"><button data-testid="reply">Reply</button><button data-testid="like">Like</button></div></article>`;
 const pageHTML = (content) => `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:Arial}main{display:flex}article{padding:16px;border:1px solid #ccc}button{padding:5px} [data-testid="primaryColumn"]{width:600px;max-width:600px} [data-testid="sidebarColumn"]{width:300px} [data-testid="quoteTweet"]{border:1px solid gray;padding:8px}</style></head><body><main><div data-testid="primaryColumn"><section aria-label="Timeline"><div id="feed">${content}</div></section></div><aside data-testid="sidebarColumn">Trends</aside></main></body></html>`;
 const listHeader = (id = '123') => `<div data-testid="cellInnerDiv" id="list-cell"><div id="list-outer"><div id="list-banner"><img src='${pixel}' width="600" height="180" alt=""></div><div id="list-info"><div id="list-title">Quiet reading list</div><div id="list-description">A list description.</div><div id="list-owner"><a href="/alice">Alice @alice</a></div><div id="list-stats"><div><a href="/i/lists/${id}/members">12 members</a></div><div><a href="/i/lists/${id}/followers">3 followers</a></div></div><a id="edit-list" href="/i/lists/${id}/info">Edit List</a></div></div></div>`;
+// A profile can render before any timeline articles exist. Its native 600px
+// wrapper includes the header, tabs, and empty timeline inside primaryColumn.
+const profileMarkup = ({ handle = 'alice', cap = 'max-width', avatarHref = `/${handle}/photo`, avatarTestId = `UserAvatar-Container-${handle}`, dialog = false } = {}) => {
+  const banner = `<a id="profile-banner" href="/${handle}/header_photo" style="display:block"><div id="profile-banner-shell" style="position:relative;overflow:hidden"><div style="padding-bottom:33.3333%"></div><div style="position:absolute;inset:0"><div style="position:absolute;inset:0;overflow:hidden"><img id="profile-banner-image" src='${pixel}' alt="Profile banner" style="width:100%;height:100%;object-fit:cover"></div></div></div></a>`;
+  const markup = `<div id="profile-cap" style="${cap}:600px;margin:0 auto"><div id="profile-header">${banner}<div id="profile-info" style="padding:16px"><div id="profile-row" style="display:flex;align-items:flex-start;justify-content:space-between"><div id="profile-avatar"${avatarTestId === null ? '' : ` data-testid="${avatarTestId}"`} style="position:relative;width:25%;min-width:48px;margin-top:-15%"><div style="padding-bottom:100%"></div><div style="position:absolute;inset:0"><div style="height:100%"><a id="profile-photo"${avatarHref === null ? '' : ` href="${avatarHref}"`} style="display:block;width:100%;height:100%"><img src='${pixel}' alt="Profile avatar" style="width:100%;height:100%;object-fit:cover"></a></div></div></div><button id="profile-edit">Edit profile</button></div><div data-testid="UserName">${handle}</div><div data-testid="UserDescription">A synthetic profile biography.</div><a href="/${handle}/followers">25 followers</a></div></div><nav id="profile-tabs" role="tablist"><a role="tab" href="/${handle}">Posts</a><a role="tab" href="/${handle}/with_replies">Replies</a><a role="tab" href="/${handle}/media">Media</a></nav><section aria-label="Timeline"><div id="profile-empty">No posts yet</div></section></div>`;
+  return dialog ? `<div role="dialog">${markup}</div>` : markup;
+};
+const profileHTML = options => pageHTML('').replace('<section aria-label="Timeline"><div id="feed"></div></section>', profileMarkup(options));
 const button = (page, scope = 'article') => page.locator(scope).locator('.xt6-controls button[data-xt6-action="media"]');
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -190,6 +198,112 @@ test('Fluid feed fills the space beside a slim native navigation rail at desktop
   await checkWidth(1440, 72);
   await checkWidth(500, 72);
   await checkWidth(390, 0);
+  await context.close();
+});
+
+for (const cap of ['max-width', 'width']) {
+  test(`Profile ${cap} cap is lifted without timeline articles while avatar and native controls stay usable`, async browser => {
+    const { page, context, errors } = await setup(browser, '', '/alice', () => {
+      window.__profileEdits = 0;
+      document.getElementById('profile-edit').addEventListener('click', () => window.__profileEdits++);
+    }, { html: profileHTML({ cap }) });
+    assert.equal(await page.locator('article').count(), 0, 'Empty profiles must not depend on tweet processing');
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const column = await page.locator('[data-testid="primaryColumn"]').boundingBox();
+      for (const selector of ['#profile-cap', '#profile-header', '#profile-tabs']) {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(Math.abs(box.width - column.width) < 1, `${selector} must fill the ${column.width}px profile column at viewport ${width}, got ${box.width}`);
+      }
+      const avatar = await page.locator('#profile-avatar').boundingBox();
+      assert.ok(avatar.width >= 72 && avatar.width <= 160, `Profile avatar should retain a practical size, got ${avatar.width}px`);
+      const banner = await page.locator('#profile-banner').boundingBox();
+      assert.ok(banner.height > 0 && banner.height <= 200, `Profile banner should retain its compact height, got ${banner.height}px`);
+      for (const selector of ['#profile-banner-shell', '#profile-banner-image']) {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(Math.abs(box.height - banner.height) < 1, `${selector} should fit the capped banner height`);
+      }
+      assert.ok(avatar.y >= banner.y, 'Avatar must not be pushed above the banner by a viewport-sized negative margin');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Profile must not overflow at viewport ${width}`);
+    }
+    await page.locator('#profile-edit').click();
+    assert.equal(await page.evaluate(() => window.__profileEdits), 1, 'Existing profile controls must retain their click handlers');
+    assert.equal(await page.locator('[data-testid="UserDescription"]').isVisible(), true);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('Profile width stays fluid on profile tabs and other profiles', async browser => {
+  const { page, context, errors } = await setup(browser, '', '/alice', undefined, { html: profileHTML() });
+  for (const pathname of ['/alice/with_replies', '/alice/media', '/alice/highlights', '/alice/articles', '/alice/reposts', '/alice/likes']) {
+    await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, pathname);
+    await page.waitForFunction(() => Math.abs(document.getElementById('profile-cap').getBoundingClientRect().width - document.querySelector('[data-testid="primaryColumn"]').getBoundingClientRect().width) < 1);
+  }
+  await page.evaluate(markup => {
+    history.pushState({}, '', '/bob');
+    document.querySelector('[data-testid="primaryColumn"]').innerHTML = markup;
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, profileMarkup({ handle: 'bob' }));
+  await page.waitForFunction(() => Math.abs(document.getElementById('profile-cap').getBoundingClientRect().width - document.querySelector('[data-testid="primaryColumn"]').getBoundingClientRect().width) < 1);
+  assert.equal(await page.locator('#profile-photo').getAttribute('href'), '/bob/photo');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Profile detection ignores unrelated routes, dialogs, and missing or mismatched avatar identity', async browser => {
+  const cases = [
+    { path: '/home' },
+    { path: '/alice/status/101' },
+    { path: '/alice/photo' },
+    { path: '/settings' },
+    { path: '/alice', options: { dialog: true } },
+    { path: '/alice', options: { handle: 'bob' } },
+    { path: '/alice', options: { avatarTestId: null, avatarHref: null } },
+    { path: '/alice', options: { avatarTestId: null, avatarHref: '/alice/%2F/photo' } },
+  ];
+  for (const { path, options } of cases) {
+    const { page, context, errors } = await setup(browser, '', path, undefined, { html: profileHTML(options) });
+    const width = (await page.locator('#profile-cap').boundingBox()).width;
+    assert.equal(width, 600, `Unrelated profile-like content must keep its native size: ${path} ${JSON.stringify(options || {})}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('Profile detection works with a native avatar container even without a photo link', async browser => {
+  const { page, context, errors } = await setup(browser, '', '/alice', undefined, { html: profileHTML({ avatarHref: null }) });
+  const column = await page.locator('[data-testid="primaryColumn"]').boundingBox();
+  assert.ok(Math.abs((await page.locator('#profile-cap').boundingBox()).width - column.width) < 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Profile layout handles late hydration and native class replacement', async browser => {
+  const { page, context, errors } = await setup(browser, '', '/alice');
+  await page.locator('[data-testid="primaryColumn"]').evaluate((column, markup) => { column.innerHTML = markup; }, profileMarkup());
+  await page.waitForFunction(() => Math.abs(document.getElementById('profile-cap').getBoundingClientRect().width - document.querySelector('[data-testid="primaryColumn"]').getBoundingClientRect().width) < 1);
+  await page.locator('#profile-cap').evaluate(cap => { cap.className = 'native-rerender'; });
+  await page.waitForFunction(() => Math.abs(document.getElementById('profile-cap').getBoundingClientRect().width - document.querySelector('[data-testid="primaryColumn"]').getBoundingClientRect().width) < 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Profile layout restores reused nodes when leaving a profile or losing header identity', async browser => {
+  const { page, context, errors } = await setup(browser, '', '/alice', undefined, { html: profileHTML() });
+  await page.evaluate(() => { history.pushState({}, '', '/home'); dispatchEvent(new PopStateEvent('popstate')); });
+  await page.waitForFunction(() => document.getElementById('profile-cap').getBoundingClientRect().width === 600);
+  await page.evaluate(() => {
+    document.getElementById('profile-avatar').dataset.testid = 'UserAvatar-Container-bob';
+    document.querySelector('[data-testid="UserName"]').textContent = 'bob';
+    document.querySelectorAll('#profile-cap a[href]').forEach(anchor => anchor.setAttribute('href', anchor.getAttribute('href').replace('/alice', '/bob')));
+    history.pushState({}, '', '/bob');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.waitForFunction(() => Math.abs(document.getElementById('profile-cap').getBoundingClientRect().width - document.querySelector('[data-testid="primaryColumn"]').getBoundingClientRect().width) < 1);
+  await page.locator('[data-testid="UserName"]').evaluate(name => name.remove());
+  await page.waitForFunction(() => document.getElementById('profile-cap').getBoundingClientRect().width === 600);
+  assert.deepEqual(errors, []);
   await context.close();
 });
 

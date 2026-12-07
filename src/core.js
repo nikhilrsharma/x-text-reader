@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X / Twitter — Text-Only Mode + Speed
 // @namespace    yoddha.x-text-only
-// @version      6.1.1
+// @version      6.1.2
 // @license      MIT
 // @homepageURL  https://github.com/nikhilrsharma/x-text-reader
 // @supportURL   https://github.com/nikhilrsharma/x-text-reader/issues
@@ -41,6 +41,7 @@
   const ownClasses = new WeakMap();
   const dirty = new Set();
   const pathNodes = new Set();
+  const profileNodes = new Map();
   const feedPaths = new WeakSet();
   let mainNode = null;
   let column = null, frame = 0, shellDirty = true, headerDirty = true;
@@ -299,6 +300,9 @@
     ${COLUMN}, .xt6-column-path { width: 100% !important; max-width: var(--xt6-width) !important; min-width: 0 !important; box-sizing: border-box !important; }
     ${COLUMN} section, ${COLUMN} article, ${COLUMN} [data-testid="cellInnerDiv"] { max-width: 100% !important; min-width: 0 !important; }
     .xt6-feed-path { max-width: 100% !important; min-width: 0 !important; }
+    .xt6-profile-path { width: 100% !important; max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+    .xt6-profile-avatar { max-width: 142px !important; margin-top: max(-85.2px, -15%) !important; }
+    .xt6-profile-cover, .xt6-profile-cover > div { max-height: 200px !important; overflow: hidden !important; }
     .xt6-hidden { display: none !important; }
     .xt6-media:not(.xt6-full) { max-height: min(var(--xt6-media-height), 65vh) !important; overflow: auto !important; }
     .xt6-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 5px 0; min-height: 28px; font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
@@ -342,6 +346,43 @@
     for (let el = node.parentElement; el && el !== column && column?.contains(el); el = el.parentElement) {
       if (feedPaths.has(el) && el.classList.contains('xt6-feed-path')) break;
       mark(el, 'xt6-feed-path'); feedPaths.add(el);
+    }
+  }
+  function syncProfileLayout() {
+    const next = new Map();
+    const match = location.pathname.match(/^\/([a-z0-9_]{1,30})(?:\/(?:with_replies|media|highlights|articles|reposts|likes))?\/?$/i);
+    const reserved = /^(?:home|explore|search|notifications|messages|settings|compose|i|jobs|login|logout|signup|account|intent|tos|privacy)$/i;
+    if (column && match && !reserved.test(match[1])) {
+      const handle = match[1].toLowerCase();
+      const outsidePost = el => !el.closest('article, [role="dialog"], .xt6-ui');
+      const name = [...column.querySelectorAll('[data-testid="UserName"]')].find(outsidePost);
+      const avatar = [...column.querySelectorAll('[data-testid^="UserAvatar-Container-"]')]
+        .find(el => outsidePost(el) && el.dataset.testid.toLowerCase() === `useravatar-container-${handle}`);
+      const tabs = [...column.querySelectorAll('[role="tablist"]')].filter(outsidePost);
+      // Profiles can have no tweet articles yet, so they need their own path.
+      // Recognise the shared header/tabs wrapper, not X's generated class names.
+      if (name && avatar && tabs.length) {
+        for (let el = name.parentElement, depth = 0; el && el !== column && depth < 10; el = el.parentElement, depth++) {
+          if (!el.contains(avatar) || !tabs.some(tab => el.contains(tab))) continue;
+          for (let path = el; path && path !== column; path = path.parentElement) next.set(path, 'xt6-profile-path');
+          next.set(avatar, 'xt6-profile-avatar');
+          const cover = [...el.querySelectorAll('a[href]')].find(link => {
+            if (!outsidePost(link)) return false;
+            try { return new URL(link.getAttribute('href'), location.href).pathname.toLowerCase() === `/${handle}/header_photo`; }
+            catch { return false; }
+          });
+          if (cover) next.set(cover, 'xt6-profile-cover');
+          break;
+        }
+      }
+    }
+    // React reuses wrappers between routes. Remove only our own profile marks.
+    for (const [el, className] of profileNodes) {
+      if (next.get(el) !== className) mark(el, className, false);
+    }
+    profileNodes.clear();
+    for (const [el, className] of next) {
+      mark(el, className); profileNodes.set(el, className);
     }
   }
   function floatingButtons(root = document) {
@@ -440,7 +481,7 @@
       fixColumnPath(); labelNavigation(); floatingButtons(); syncReadingSettings();
     }
     if (headerDirty) {
-      headerDirty = false; syncListHeader(column);
+      headerDirty = false; syncListHeader(column); syncProfileLayout();
       const header = column?.querySelector('.xt6-list-header');
       if (header) loosenFeedPath(header);
     }

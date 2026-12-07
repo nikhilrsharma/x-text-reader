@@ -1,12 +1,12 @@
 # X Text Reader Product Requirements for X (Twitter)
 
-Version: 6.1.1
+Version: 6.1.2
 
 Platform: X (Twitter)
 
 Status: Implemented baseline for the open source release
 
-Date: 27 November 2026
+Date: 7 December 2026
 
 X Text Reader is a Tampermonkey userscript that makes X (Twitter) easier to read: a wide text-first feed, media revealed on demand, inline expansion of long posts, and a combined reader for detected threads. It works within the X (Twitter) website and uses posts available to the current visitor. It has no separate account, server, analytics service, or AI service.
 
@@ -33,6 +33,7 @@ The userscript runs on `x.com`, `twitter.com`, and `mobile.twitter.com`, outside
 | Area | Default behavior |
 | --- | --- |
 | Desktop layout | A 72-pixel icon navigation rail and a feed filling the remaining width; no fixed content-width cap or reserved right sidebar |
+| Profiles | Recognized profile headers, tabs, and timelines fill the available column, including empty timelines; profile photos are capped at 142 pixels wide and covers at 200 pixels high |
 | Small screens | Keep native navigation below the desktop breakpoint of 500 CSS pixels |
 | Post media | Hide recognized attachments and link previews; show a combined reveal control for each post |
 | List headers | Compact recognized headers; hide their cover and extra details until requested |
@@ -59,7 +60,7 @@ The following requirements describe the release baseline and provide acceptance 
 
 | ID | Requirement | Acceptance criteria |
 | --- | --- | --- |
-| FR-01 | Preserve the full-width layout | At desktop widths, the navigation rail is 72 CSS pixels and the main column fills the remaining space. Settings changes do not reinstate a narrow column. Below 500 CSS pixels, desktop rail overrides do not replace native navigation. |
+| FR-01 | Preserve the full-width layout | At desktop widths, the navigation rail is 72 CSS pixels and the main column fills the remaining space. Recognized own and other profiles, including profile tabs and empty timelines, fill that column without a nested 600-pixel limit. Profile photos stay at most 142 CSS pixels wide and covers at most 200 CSS pixels high; native profile actions remain usable. The profile adjustment handles late-loading headers and is removed when navigating away. Settings changes do not reinstate a narrow column. Below 500 CSS pixels, desktop rail overrides do not replace native navigation. |
 | FR-02 | Reveal media per post | Recognized photos, videos, mixed carousels, and link previews start hidden. The combined label describes the detected content, such as “Show photos,” “Show video,” or “Show media.” One reveal action exposes that post's recognized media. The revealed state offers compact/full-size sizing and an original-post link when available. |
 | FR-03 | Preserve text and interaction when hiding media | Hiding a carousel also collapses its media-only reserved space. It does not hide post text, quoted text, or the reveal control. Revealed videos retain native controls, require user interaction to play, and pause when hidden. |
 | FR-04 | Handle replies, duplicates, and reused elements | Each post uses its own identity, not a quoted post's identity or the current page URL. On-screen copies of the same post share media choices. When X (Twitter) reuses an element for another post, its reading controls and expanded text reflect the new post. |
@@ -132,13 +133,15 @@ Popup restrictions can prevent a reader tab from opening, and browser restrictio
 
 The release must include an installable userscript, its maintainable sources, an open source license, installation and update instructions, and this PRD. Generated output must match its source build.
 
-Automated checks cover layout, media collapse and reveal, correct identity handling, conservative thread labels, late data, thread ordering and deduplication, comment exclusion, cancellation, text expansion, and settings validation. The 6.1.1 baseline has 12 passing data unit cases and 15 passing reader integration cases; earlier media and layout integration checks provide additional regression coverage.
+Automated checks cover layout, media collapse and reveal, correct identity handling, conservative thread labels, late data, thread ordering and deduplication, comment exclusion, cancellation, text expansion, and settings validation. Version 6.1.2 passes 29 layout/media regression cases, 12 data unit cases, 15 reader integration cases, two native-data DOM cases, and the settings regression suite.
 
-Live Brave acceptance covers a standalone post opening the single-post reader, a confirmed thread opening a combined reader, ordinary comments retaining “Read post,” and the full-width layout remaining intact. Test material published with the project must be synthetic and must not include private browsing data, credentials, local account paths, or personal screenshots.
+The 6.1.2 profile regression checks cover empty timelines, profile tabs, fixed-width and maximum-width wrappers, late-loading headers, route cleanup, narrow windows, bounded profile images, and unrelated pages remaining unaffected. Live Brave verification confirmed the installed 6.1.2 profile and Replies tab fill the available column, with a 72-pixel navigation rail, no horizontal overflow, and bounded profile images.
+
+Live Brave acceptance covers a standalone post opening the single-post reader, a confirmed thread opening a combined reader, ordinary comments retaining “Read post,” and the full-width layout remaining intact. For the profile fix, verify that the installed script expands a recognized profile to the available column while preserving native controls and reasonable photo and cover sizes. Test material published with the project must be synthetic and must not include private browsing data, credentials, local account paths, or personal screenshots.
 
 ## Future candidates
 
-These are possible follow-up projects, not commitments in 6.1.1:
+These are possible follow-up projects, not commitments in 6.1.2:
 
 - Additional browser and userscript-manager compatibility validation.
 - Localized continuation detection and broader language testing.

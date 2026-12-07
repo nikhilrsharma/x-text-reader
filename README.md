@@ -7,6 +7,7 @@ A text-first, full-width X (Twitter) feed with optional media, long-post expansi
 ## What it does
 
 - Uses the available window width, with a compact 72-pixel navigation rail and no reserved right sidebar.
+- Keeps recognized profiles and their tabs full-width, including empty timelines, while limiting the size of profile photos and covers.
 - Hides recognized photos, videos, carousels, and link previews until you choose to reveal them. Text and native post actions remain available.
 - Expands long posts in the feed, with an optional automatic expansion setting.
 - Shows **Read thread** for detected connected posts from the same author and **Read post** otherwise.
@@ -14,7 +15,7 @@ A text-first, full-width X (Twitter) feed with optional media, long-post expansi
 - Compacts recognized List headers and provides controls for their details and cover.
 - Saves reading preferences locally: text size, line spacing, post spacing, media height, and automatic long-post expansion.
 
-Version **6.1.1** has been checked in **Brave on macOS with Tampermonkey**. Automated browser tests use isolated Chromium fixtures. Other browser and userscript-manager combinations have not yet been validated against live X.
+Version **6.1.2** has been checked in **Brave on macOS with Tampermonkey**, including the full-width profile and Replies tab. Automated browser tests use isolated Chromium fixtures. Other browser and userscript-manager combinations have not yet been validated against live X.
 
 ## Install
 
